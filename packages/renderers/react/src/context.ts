@@ -24,3 +24,20 @@ export function incrementId(rendererContextResult: SSRResult) {
 	ctx.currentIndex++;
 	return id;
 }
+
+const componentCounts = new WeakMap<SSRResult, Map<unknown, number>>();
+
+/**
+ * Returns how many islands of `Component` were rendered before this one on the page,
+ * then counts this one.
+ */
+export function incrementComponentIndex(rendererContextResult: SSRResult, Component: unknown) {
+	let counts = componentCounts.get(rendererContextResult);
+	if (!counts) {
+		counts = new Map();
+		componentCounts.set(rendererContextResult, counts);
+	}
+	const index = counts.get(Component) ?? 0;
+	counts.set(Component, index + 1);
+	return index;
+}

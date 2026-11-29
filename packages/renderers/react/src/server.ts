@@ -1,7 +1,7 @@
 import type { AstroComponentMetadata, NamedSSRLoadedRendererValue } from '@astrojs/runtime/types';
 import React from 'react';
 import ReactDOM from 'react-dom/server';
-import { incrementId } from './context.js';
+import { incrementComponentIndex, incrementId } from './context.js';
 import StaticHtml from './static-html.js';
 import type { RendererContext, RendererOptions } from './types.js';
 import { createFilter } from '@astrojs/internal-helpers/create-filter';
@@ -126,6 +126,15 @@ async function renderToStaticMarkup(
 		attrs['data-action-result'] = JSON.stringify(formState[0]);
 		attrs['data-action-key'] = formState[1];
 		attrs['data-action-name'] = formState[2];
+	}
+	// React derives the `$ACTION_KEY` of `useActionState()` from the root key path, which is
+	// the same for every unkeyed island of a component, so a form result submitted without
+	// JavaScript would apply to all of them. Keying every island after the first gives each
+	// its own key, while the first keeps React's default one.
+	// See https://github.com/withastro/astro/issues/18874
+	if (this?.result && props.key == null) {
+		const index = incrementComponentIndex(this.result, Component);
+		if (index > 0) newProps.key = `astro-island-${index}`;
 	}
 	const vnode = React.createElement(Component, newProps);
 	const renderOptions = {
