@@ -1,5 +1,4 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { parse, stringify } from 'devalue';
 import type { SerializedStaticImage } from '../../assets/types.js';
 import { StaticPaths } from '../../runtime/prerender/static-paths.js';
 import type { RouteData } from '../../types/public/internal.js';
@@ -36,14 +35,6 @@ function postMessage(message: WorkerMessage, transfer: ArrayBuffer[] = []) {
 		workerCollectors.referencedImages = new Set();
 	}
 	port.postMessage(message, transfer);
-}
-
-function serialize(value: unknown): string | undefined {
-	try {
-		return stringify(value);
-	} catch {
-		return undefined;
-	}
 }
 
 function serializeError(error: unknown): SerializedWorkerError {
@@ -83,9 +74,10 @@ async function start() {
 		},
 	});
 	const routes = new Map<number, RouteData>();
+	const staticPaths = new StaticPaths(app);
 
 	async function discover(id: number) {
-		const { paths, metadata } = await new StaticPaths(app).getAllWithMetadata();
+		const { paths, metadata } = await staticPaths.getAllWithMetadata();
 		const routeIds = new Map<RouteData, number>();
 		const discoveredRoutes: SerializedRoute[] = [];
 		const discoveredPaths = paths.map(({ pathname, route, cacheKey }): DiscoveredPath => {
@@ -99,12 +91,11 @@ async function start() {
 					data: JSON.stringify(serializeRouteData(route, app.manifest.trailingSlash)),
 				});
 			}
-			const staticPath = app.routeCache.get(route)?.staticPaths.keyed.get(pathname);
 			return {
 				pathname,
 				routeId,
 				cacheKey,
-				staticPath: staticPath && serialize(staticPath),
+				staticPath: staticPaths.getSerializedStaticPath(route, pathname),
 			};
 		});
 		postMessage({
@@ -125,7 +116,7 @@ async function start() {
 	}: Extract<PrerenderWorkerRequest, { type: 'render' }>) {
 		if (routeData !== undefined) routes.set(routeId, deserializeRouteData(JSON.parse(routeData)));
 		const route = routes.get(routeId)!;
-		if (staticPath) await app.addStaticPath(route, parse(staticPath));
+		if (staticPath) await staticPaths.addSerializedStaticPath(route, staticPath);
 		const request = createRequest({
 			url,
 			headers: {},

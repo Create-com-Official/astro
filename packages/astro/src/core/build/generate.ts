@@ -85,7 +85,8 @@ async function generatePagesInBuildScope(
 	let prerenderer: AstroPrerenderer;
 	let parallelPrerenderer: ParallelPrerenderer | undefined;
 	const settingsPrerenderer = options.settings.prerenderer;
-	if (!settingsPrerenderer && options.settings.config.experimental.parallelPrerender) {
+	const { workers } = options.settings.config.build;
+	if (!settingsPrerenderer && workers > 1) {
 		prerenderer = parallelPrerenderer = createParallelPrerenderer({
 			internals,
 			options,
@@ -108,10 +109,10 @@ async function generatePagesInBuildScope(
 		// Direct prerenderer object - use as-is
 		prerenderer = settingsPrerenderer;
 	}
-	if (settingsPrerenderer && options.settings.config.experimental.parallelPrerender) {
+	if (workers > 1 && prerenderer.workers === undefined) {
 		logger.warn(
 			'build',
-			`\`experimental.parallelPrerender\` is not supported by the "${prerenderer.name}" prerenderer and will be ignored.`,
+			`\`build.workers\` is not supported by the "${prerenderer.name}" prerenderer and will be ignored.`,
 		);
 	}
 
@@ -211,9 +212,8 @@ async function generatePagesInBuildScope(
 		const generationPhases = [filteredPaths, fallbackPaths];
 
 		// Generate each path
-		const generationConcurrency = parallelPrerenderer
-			? parallelPrerenderer.workerCount * config.build.concurrency
-			: config.build.concurrency;
+		// Each worker renders `build.concurrency` pages at once.
+		const generationConcurrency = Math.max(1, prerenderer.workers ?? 1) * config.build.concurrency;
 		if (generationConcurrency > 1) {
 			const limit = PLimit(generationConcurrency);
 			// Process in batches to avoid V8's Promise.all element limit, which is around ~123k items
@@ -573,7 +573,7 @@ export async function renderPath({
 	try {
 		const rendered = normalizePrerenderResult(
 			await time('page-render', pathname, () =>
-				prerenderer.render(request, { routeData: route, collectMetadata: true }),
+				prerenderer.render(request, { routeData: route, pathname, collectMetadata: true }),
 			),
 		);
 		response = rendered.response;

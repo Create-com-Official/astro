@@ -1,5 +1,7 @@
+import { parse, stringify } from 'devalue';
 import type { SerializedStaticImage } from '../../assets/types.js';
 import type { ComponentInstance } from '../../types/astro.js';
+import type { GetStaticPathsItem } from '../../types/public/common.js';
 import type { SSRManifest } from '../../core/app/types.js';
 import type { PathWithRoute, StaticPathsResult } from '../../types/public/integrations.js';
 import type { RouteData } from '../../types/public/internal.js';
@@ -116,16 +118,66 @@ export class StaticPaths {
 	}
 
 	/**
+	 * Serializes the `getStaticPaths()` item of a path `getAll()` returned, so that another
+	 * process (e.g. a `build.workers` worker) can render it after `addSerializedStaticPath()`
+	 * instead of calling `getStaticPaths()` again.
+	 *
+	 * Returns `undefined` for routes without `getStaticPaths()` and for items that cannot be
+	 * serialized (e.g. props holding functions): only this process can render those.
+	 */
+	getSerializedStaticPath(route: RouteData, pathname: string): string | undefined {
+		const item = this.#routeCache.get(route)?.staticPaths.keyed.get(pathname);
+		if (!item) return undefined;
+		try {
+			return stringify(item);
+		} catch {
+			return undefined;
+		}
+	}
+
+	/**
+	 * Adds an item `getSerializedStaticPath()` serialized to the route cache, so that rendering
+	 * its path does not call `getStaticPaths()`.
+	 */
+	async addSerializedStaticPath(route: RouteData, serialized: string): Promise<void> {
+		const item: GetStaticPathsItem = parse(serialized);
+		const manifest = this.#app.manifest;
+		const routeCache = this.#routeCache;
+		const mod = await this.#getComponentByRoute(route);
+		const key = stringifyParams(item.params, route, manifest.trailingSlash);
+		const cached = routeCache.get(route);
+		if (cached?.mod === mod) {
+			if (cached.staticPaths.keyed.has(key)) return;
+			cached.staticPaths.push(item);
+			cached.staticPaths.keyed.set(key, item);
+			return;
+		}
+		const staticPaths = Object.assign([item], { keyed: new Map([[key, item]]) });
+		routeCache.set(route, { mod, staticPaths, partial: true });
+	}
+
+	// Prefer the app's own accessors (they run inside the app's module graph —
+	// see the StaticPathsApp docs); fall back to the manifest-keyed functional
+	// core for `{ manifest }`-only callers.
+	get #routeCache(): RouteCache {
+		return this.#app.routeCache ?? getRouteCache(this.#app.manifest);
+	}
+
+	#getComponentByRoute(route: RouteData): Promise<ComponentInstance> {
+		const manifest = this.#app.manifest;
+		return this.#app.getComponentByRoute
+			? this.#app.getComponentByRoute(route)
+			: getEnvironment(manifest).getComponentByRoute(manifest, route);
+	}
+
+	/**
 	 * Get paths for a single route.
 	 * Note: Does not filter duplicates - that's handled by generate.ts with conflict detection.
 	 */
 	async #getPathsForRoute(route: RouteData): Promise<PathWithRoute[]> {
 		const paths: PathWithRoute[] = [];
 		const manifest = this.#app.manifest;
-		// Prefer the app's own accessors (they run inside the app's module
-		// graph — see the StaticPathsApp docs); fall back to the
-		// manifest-keyed functional core for `{ manifest }`-only callers.
-		const routeCache = this.#app.routeCache ?? getRouteCache(manifest);
+		const routeCache = this.#routeCache;
 
 		// Static route - single pathname
 		if (route.pathname) {
@@ -135,9 +187,7 @@ export class StaticPaths {
 
 		// Dynamic route - need to call getStaticPaths.
 		// getComponentByRoute handles redirects and fallbacks.
-		const componentInstance = this.#app.getComponentByRoute
-			? await this.#app.getComponentByRoute(route)
-			: await getEnvironment(manifest).getComponentByRoute(manifest, route);
+		const componentInstance = await this.#getComponentByRoute(route);
 
 		// Determine which route to use for getStaticPaths
 		const routeToProcess = routeIsRedirect(route)

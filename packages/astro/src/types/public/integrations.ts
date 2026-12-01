@@ -292,6 +292,14 @@ export type AstroPrerendererFactory = (
 export interface AstroPrerenderer {
 	name: string;
 	/**
+	 * How many workers the prerenderer renders pages on. Astro calls `render()` for up to
+	 * `workers` × `build.concurrency` pages at once. Defaults to `1`.
+	 *
+	 * A prerenderer that supports the `build.workers` option sets this to its value. When it
+	 * does not set it and `build.workers` is greater than `1`, Astro warns that the option is ignored.
+	 */
+	workers?: number;
+	/**
 	 * Called once before prerendering starts. Use for setup like starting a preview server.
 	 */
 	setup?: () => Promise<void>;
@@ -309,6 +317,8 @@ export interface AstroPrerenderer {
 	 *   use the `pathname` from the `PathWithRoute` entry returned by `getStaticPaths`.
 	 * @param options - Render options
 	 * @param options.routeData - The matched route for this path
+	 * @param options.pathname - The `pathname` of the `PathWithRoute` entry returned by
+	 *   `getStaticPaths` that this request renders
 	 * @param options.collectMetadata - Deprecated, always `true`.
 	 *   The prerenderer should collect the page's per-render
 	 *   incremental metadata in its rendering runtime and report it on a
@@ -320,7 +330,7 @@ export interface AstroPrerenderer {
 	 */
 	render: (
 		request: Request,
-		options: { routeData: RouteData; collectMetadata?: boolean },
+		options: { routeData: RouteData; pathname: string; collectMetadata?: boolean },
 	) => Promise<Response | PrerenderResult>;
 	/**
 	 * Returns images collected in the adapter's runtime (e.g. workerd) to be merged

@@ -51,13 +51,14 @@ export default function createTestPrerenderer(callbacks: Callbacks = {}): {
 						return defaultPrerenderer.getStaticPaths();
 					},
 
-					async render(request, { routeData }) {
+					async render(request, options) {
+						const { routeData } = options;
 						calls.render++;
 						const url = new URL(request.url);
 						renderedPaths.push(url.pathname);
 						callbacks.onRender?.(request, routeData);
 						// Delegate to the default prerenderer
-						const result = await defaultPrerenderer.render(request, { routeData });
+						const result = await defaultPrerenderer.render(request, options);
 						if (callbacks.omitMetadata && !(result instanceof Response)) return result.response;
 						return result;
 					},

@@ -1,4 +1,3 @@
-import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import type { AstroSettings } from '../../types/astro.js';
 import type { RouteData } from '../../types/public/internal.js';
@@ -12,7 +11,6 @@ import type {
 } from '../../types/public/integrations.js';
 import { deserializeRouteData } from '../app/manifest.js';
 import type { AstroLoggerMessage } from '../logger/core.js';
-import { getUrlForPath } from './common.js';
 import type { BuildInternals } from './internal.js';
 import type { PageBuildData, StaticBuildOptions } from './types.js';
 
@@ -128,17 +126,8 @@ interface ParallelPrerendererOptions {
 }
 
 export interface ParallelPrerenderer extends AstroPrerenderer {
-	workerCount: number;
+	workers: number;
 	finish: () => Promise<StaticPathsMetadata>;
-}
-
-function resolveParallelPrerenderWorkers(
-	parallelPrerender: AstroSettings['config']['experimental']['parallelPrerender'],
-): number {
-	if (typeof parallelPrerender === 'object' && parallelPrerender.workers !== undefined) {
-		return parallelPrerender.workers;
-	}
-	return Math.max(1, os.availableParallelism() - 1);
 }
 
 function deserializeError(serialized: SerializedWorkerError): Error {
@@ -151,7 +140,7 @@ class PrerenderWorkerPool {
 	#inFlight = new Map<number, InFlightRequest>();
 	#nextRequestId = 1;
 	#routes = new WeakMap<RouteData, SerializedRoute>();
-	#staticPathsByRequest = new Map<string, string>();
+	#staticPathsByPath = new Map<string, string>();
 	#closing = false;
 	#buildMetadata: Required<StaticPathsMetadata> = { staticImages: [], referencedImages: [] };
 	readonly #workerConcurrency: number;
@@ -196,36 +185,26 @@ class PrerenderWorkerPool {
 			this.#routes.set(route, serialized);
 			discoveryWorker.knownRouteIds.add(serialized.id);
 		}
-		const { config } = this.#options.settings;
 		const paths = result.paths.map((path) => {
 			const route = routes.get(path.routeId)!;
 			if (path.staticPath) {
-				const url = getUrlForPath(
-					path.pathname,
-					config.base,
-					this.#options.origin,
-					config.build.format,
-					config.trailingSlash,
-					route.type,
-					route.isIndex,
-				);
-				this.#staticPathsByRequest.set(`${path.routeId}:${url.href}`, path.staticPath);
+				this.#staticPathsByPath.set(`${path.routeId}:${path.pathname}`, path.staticPath);
 			}
 			return { pathname: path.pathname, route, cacheKey: path.cacheKey };
 		});
 		return { paths, metadata: result.metadata };
 	}
 
-	render(request: Request, routeData: RouteData): Promise<PrerenderResult> {
+	render(request: Request, routeData: RouteData, pathname: string): Promise<PrerenderResult> {
 		const route = this.#routes.get(routeData);
 		if (!route) {
 			return Promise.reject(
 				new Error(`Route ${routeData.route} was not returned by getStaticPaths()`),
 			);
 		}
-		const key = `${route.id}:${request.url}`;
-		const staticPath = this.#staticPathsByRequest.get(key);
-		this.#staticPathsByRequest.delete(key);
+		const key = `${route.id}:${pathname}`;
+		const staticPath = this.#staticPathsByPath.get(key);
+		this.#staticPathsByPath.delete(key);
 		return new Promise((resolve, reject) => {
 			this.#queue.push({
 				url: request.url,
@@ -389,11 +368,11 @@ export function createParallelPrerenderer({
 	prerenderOutputDir,
 }: ParallelPrerendererOptions): ParallelPrerenderer {
 	const { config } = options.settings;
-	const workerCount = resolveParallelPrerenderWorkers(config.experimental.parallelPrerender);
+	const workers = config.build.workers;
 	let pool: PrerenderWorkerPool | undefined;
 	return {
 		name: 'astro:parallel',
-		workerCount,
+		workers,
 		async setup() {
 			pool = new PrerenderWorkerPool(
 				config.build.concurrency,
@@ -409,13 +388,13 @@ export function createParallelPrerenderer({
 				},
 				options,
 			);
-			await pool.start(workerCount);
+			await pool.start(workers);
 		},
 		getStaticPaths() {
 			return pool!.getStaticPaths();
 		},
-		render(request, { routeData }) {
-			return pool!.render(request, routeData);
+		render(request, { routeData, pathname }) {
+			return pool!.render(request, routeData, pathname);
 		},
 		async finish() {
 			if (!pool) return { staticImages: [], referencedImages: [] };

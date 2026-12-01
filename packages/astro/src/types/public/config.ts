@@ -1565,6 +1565,41 @@ export interface AstroUserConfig<
 		 *  :::
 		 */
 		concurrency?: number;
+
+		/**
+		 * @docs
+		 * @name build.workers
+		 * @type { number }
+		 * @default `1`
+		 * @version 7.5.0
+		 * @description
+		 * The number of workers that prerender pages in parallel during `astro build`, each on its own CPU core.
+		 *
+		 * Each worker loads your site separately and renders [`build.concurrency`](#buildconcurrency) pages at once.
+		 * More workers can make builds of large sites faster, but use more memory. A value of one less than the
+		 * number of CPU cores available is a good starting point.
+		 *
+		 * ```js
+		 * // astro.config.mjs
+		 * import os from 'node:os';
+		 * import { defineConfig } from 'astro/config';
+		 *
+		 * export default defineConfig({
+		 *   build: {
+		 *     workers: Math.max(1, os.availableParallelism() - 1),
+		 *   }
+		 * });
+		 * ```
+		 *
+		 * Since every worker runs its own copy of your code, state stored in a module while pages render
+		 * (such as a variable an integration fills in from a component) is not shared between pages rendered
+		 * in different workers, nor with integration hooks such as `astro:build:done`.
+		 * `getStaticPaths()` still runs once per route.
+		 *
+		 * Adapters that prerender pages in their own runtime (such as the Cloudflare adapter with `workerd`)
+		 * choose whether they support this option. Astro warns when the adapter does not and renders on a single worker.
+		 */
+		workers?: number;
 	};
 
 	/**
@@ -3678,32 +3713,6 @@ export interface AstroUserConfig<
 		 * See the [experimental redirect page documentation](https://docs.astro.build/en/reference/experimental-flags/redirect-page/) for more information.
 		 */
 		redirectPage?: boolean;
-
-		/**
-		 * @name experimental.parallelPrerender
-		 * @type {boolean | { workers?: number }}
-		 * @default `false`
-		 * @version 7.4
-		 * @description
-		 *
-		 * Renders static pages on multiple CPU cores during `astro build`. This can make builds of large
-		 * sites faster, but uses more memory.
-		 *
-		 * By default, Astro uses all available CPU cores but one. Set `workers` to use fewer, for example
-		 * if your build runs out of memory.
-		 *
-		 * ```js
-		 * // astro.config.mjs
-		 * import { defineConfig } from 'astro/config';
-		 *
-		 * export default defineConfig({
-		 *   experimental: { parallelPrerender: { workers: 4 } },
-		 * });
-		 * ```
-		 *
-		 * See the [experimental parallel prerendering docs](https://docs.astro.build/en/reference/experimental-flags/parallel-prerender/) for more information.
-		 */
-		parallelPrerender?: boolean | { workers?: number };
 	};
 }
 
