@@ -27,7 +27,7 @@ jobs:
           node-version: 26.13.1
           cache: "pnpm"
 
-      # The workspace's examples pin @astrojs/runtime ^0.1.2, which a prerelease version doesn't satisfy, so
+      # The workspace's examples pin @astrojs/runtime ^0.1.3, which a prerelease version doesn't satisfy, so
       # install and build with the base version; the Pack step restores the committed one.
       - name: Check the tag matches the version, use the base version for install
         env:
@@ -72,4 +72,4 @@ jobs:
           FILE: packages/runtime/${{ steps.pack.outputs.file }}
         run: |
           gh release create "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "$TAG" --notes "@astrojs/runtime 0.1.2 plus withastro/astro#18859 (Create.com fork). Drop when upstream releases #18859."
+            --title "$TAG" --notes "@astrojs/runtime 0.1.3 plus withastro/astro#18859 (Create.com fork). Drop when upstream releases #18859."
