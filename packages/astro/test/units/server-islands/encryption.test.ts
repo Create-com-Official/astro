@@ -35,22 +35,35 @@ describe('encryption', () => {
 			assert.equal(decrypted, original);
 		});
 
-		it('produces a different ciphertext on each call (IV randomness)', async () => {
+		it('produces the same ciphertext for the same key, plaintext and context', async () => {
 			const key = await createKey();
 			const plain = 'same input';
 			const first = await encryptString(key, plain, 'props:TestComponent');
 			const second = await encryptString(key, plain, 'props:TestComponent');
-			// Same plaintext — different ciphertext because each call uses a fresh IV
-			assert.notEqual(first, second);
+			assert.equal(first, second);
 		});
 
-		it('both distinct ciphertexts decrypt to the same plaintext', async () => {
+		it('uses a different IV for a different plaintext, context or key', async () => {
 			const key = await createKey();
-			const plain = 'same input';
-			const first = await encryptString(key, plain, 'props:TestComponent');
-			const second = await encryptString(key, plain, 'props:TestComponent');
-			assert.equal(await decryptString(key, first, 'props:TestComponent'), plain);
-			assert.equal(await decryptString(key, second, 'props:TestComponent'), plain);
+			const ivOf = (encrypted: string) => encrypted.slice(0, 24);
+			const base = await encryptString(key, 'a', 'props:TestComponent');
+			const otherPlain = await encryptString(key, 'b', 'props:TestComponent');
+			const otherContext = await encryptString(key, 'a', 'slots:TestComponent');
+			const otherKey = await encryptString(await createKey(), 'a', 'props:TestComponent');
+			assert.notEqual(ivOf(base), ivOf(otherPlain));
+			assert.notEqual(ivOf(base), ivOf(otherContext));
+			assert.notEqual(ivOf(base), ivOf(otherKey));
+		});
+
+		it('produces the same ciphertext with a key decoded from the same encoded key', async () => {
+			const encoded = await encodeKey(await createKey());
+			const first = await encryptString(await decodeKey(encoded), 'hello', 'props:TestComponent');
+			const second = await encryptString(await decodeKey(encoded), 'hello', 'props:TestComponent');
+			assert.equal(first, second);
+			assert.equal(
+				await decryptString(await decodeKey(encoded), first, 'props:TestComponent'),
+				'hello',
+			);
 		});
 
 		it('throws when decrypting a tampered ciphertext', async () => {

@@ -1,3 +1,4 @@
+import { encodeHexLowerCase } from '@oslojs/encoding';
 import { encryptString, generateCspDigest } from '../../core/encryption.js';
 import type { SSRResult } from '../../../types.js';
 import { markHTMLString, stringifyForScript } from '../escape.js';
@@ -86,8 +87,8 @@ export class ServerIslandComponent {
 		return createThinHead();
 	}
 	async render(destination: RenderDestination) {
-		const hostId = await this.getHostId();
 		const islandContent = await this.getIslandContent();
+		const hostId = this.hostId;
 		destination.write(createRenderInstruction({ type: 'server-island-runtime' }));
 		destination.write(`<!--${SERVER_ISLAND_START}-->`);
 		// Render the slots
@@ -123,13 +124,6 @@ export class ServerIslandComponent {
 		}
 		this.componentExport = componentExport;
 		return componentExport;
-	}
-
-	async getHostId() {
-		if (!this.hostId) {
-			this.hostId = await crypto.randomUUID();
-		}
-		return this.hostId;
 	}
 
 	async getIslandContent() {
@@ -194,7 +188,19 @@ export class ServerIslandComponent {
 				? ''
 				: await encryptString(key, JSON.stringify(renderedSlots), `slots:${componentId}`);
 
-		const hostId = await this.getHostId();
+		// The host ID only has to tell this island's script apart from other islands in the
+		// page. Deriving it from the island's identity keeps prerendered HTML reproducible
+		// across builds (https://github.com/withastro/astro/issues/18853). Islands with the
+		// same component, props and slots share an ID, which is harmless because their
+		// responses are interchangeable.
+		const hostIdDigest = await crypto.subtle.digest(
+			'SHA-256',
+			new TextEncoder().encode(
+				JSON.stringify([componentId, componentExportEncrypted, propsEncrypted, slotsEncrypted]),
+			),
+		);
+		const hostId = encodeHexLowerCase(new Uint8Array(hostIdDigest)).slice(0, 32);
+		this.hostId = hostId;
 		const slash = this.result.base.endsWith('/') ? '' : '/';
 		let serverIslandUrl = `${this.result.base}${slash}_server-islands/${componentId}${this.result.trailingSlash === 'always' ? '/' : ''}`;
 

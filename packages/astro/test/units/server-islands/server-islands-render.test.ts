@@ -212,18 +212,27 @@ describe('ServerIslandComponent', () => {
 			assert.ok(!content.includes("'p', ''"), 'p= should not be empty when props are present');
 		});
 
-		it('produces different ciphertexts on each call (IV randomness)', async () => {
+		it('produces identical content for identical islands under the same key', async () => {
 			const result = await createStubResult();
-			const propsA = islandProps({ value: 'test' });
-			const propsB = islandProps({ value: 'test' });
-			const compA = new ServerIslandComponent(result, propsA, {}, 'Island');
-			const compB = new ServerIslandComponent(result, propsB, {}, 'Island');
+			const compA = new ServerIslandComponent(result, islandProps({ value: 'test' }), {}, 'Island');
+			const compB = new ServerIslandComponent(result, islandProps({ value: 'test' }), {}, 'Island');
 			const [contentA, contentB] = await Promise.all([
 				compA.getIslandContent(),
 				compB.getIslandContent(),
 			]);
-			// Two separate instances with identical props should produce different encrypted values
-			assert.notEqual(contentA, contentB, 'encrypted values should differ due to unique IVs');
+			assert.equal(contentA, contentB);
+		});
+
+		it('produces different content for islands with different props', async () => {
+			const result = await createStubResult();
+			const compA = new ServerIslandComponent(result, islandProps({ value: 'a' }), {}, 'Island');
+			const compB = new ServerIslandComponent(result, islandProps({ value: 'b' }), {}, 'Island');
+			const [contentA, contentB] = await Promise.all([
+				compA.getIslandContent(),
+				compB.getIslandContent(),
+			]);
+			assert.notEqual(contentA, contentB);
+			assert.notEqual(compA.hostId, compB.hostId);
 		});
 
 		it('uses a GET request for small payloads (under 2048 chars)', async () => {
@@ -389,6 +398,21 @@ describe('ServerIslandComponent', () => {
 				out.includes('data-island-id'),
 				`should emit data-island-id script tag, got: ${out}`,
 			);
+		});
+
+		it('renders identical HTML across renders with the same key', async () => {
+			const key = await createKey();
+			const render = async () => {
+				const result = await createStubResult({ key: Promise.resolve(key) });
+				const component = new ServerIslandComponent(result, islandProps(), {}, 'Island');
+				const dest = createDestination();
+				await component.render(dest.destination);
+				return { html: dest.output(), head: result._metadata.extraHead.join('') };
+			};
+			const first = await render();
+			const second = await render();
+			assert.equal(first.html, second.html);
+			assert.equal(first.head, second.head);
 		});
 
 		it('renders fallback slot content inline', async () => {

@@ -95,14 +95,61 @@ const decoder = new TextDecoder();
 // See https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams
 const IV_LENGTH = 24;
 
+const ivKeys = new WeakMap<CryptoKey, Promise<CryptoKey>>();
+
+/**
+ * Derives an HMAC key from the AES key's raw bytes via HKDF, so the IV key is
+ * distinct from the encryption key.
+ */
+async function getIvKey(key: CryptoKey): Promise<CryptoKey> {
+	let ivKey = ivKeys.get(key);
+	if (!ivKey) {
+		ivKey = crypto.subtle
+			.exportKey('raw', key)
+			.then((raw) => crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']))
+			.then((baseKey) =>
+				crypto.subtle.deriveKey(
+					{
+						name: 'HKDF',
+						hash: 'SHA-256',
+						salt: new Uint8Array(),
+						info: encoder.encode('astro:encryption-iv'),
+					},
+					baseKey,
+					{ name: 'HMAC', hash: 'SHA-256' },
+					false,
+					['sign'],
+				),
+			);
+		ivKeys.set(key, ivKey);
+	}
+	return ivKey;
+}
+
 /**
  * Using a CryptoKey, encrypt a string into a base64 string.
+ *
+ * For extractable keys (all keys Astro creates) the output is deterministic: the IV is an
+ * HMAC of the plaintext and `additionalData` (a synthetic IV), so equal inputs under the
+ * same key produce equal output, while distinct inputs get distinct IVs barring an HMAC
+ * collision. This keeps prerendered HTML reproducible across builds
+ * (https://github.com/withastro/astro/issues/18853). Non-extractable keys use a random IV.
  * @param additionalData Optional authenticated context (e.g. "props:ComponentName") that is
  *   verified during decryption but not included in the ciphertext. Both sides must agree on
  *   the same value or decryption will fail.
  */
 export async function encryptString(key: CryptoKey, raw: string, additionalData?: string) {
-	const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH / 2));
+	let iv: Uint8Array<ArrayBuffer>;
+	if (key.extractable) {
+		const mac = await crypto.subtle.sign(
+			'HMAC',
+			await getIvKey(key),
+			encoder.encode(JSON.stringify([additionalData ?? '', raw])),
+		);
+		iv = new Uint8Array(mac, 0, IV_LENGTH / 2);
+	} else {
+		iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH / 2));
+	}
 	const data = encoder.encode(raw);
 	const params: AesGcmParams = { name: ALGORITHM, iv };
 	if (additionalData) {
