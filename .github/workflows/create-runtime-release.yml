@@ -27,6 +27,16 @@ jobs:
           node-version: 26.13.1
           cache: "pnpm"
 
+      # The workspace's examples pin @astrojs/runtime ^0.1.2, which a prerelease version doesn't satisfy, so
+      # install and build with the base version; the Pack step restores the committed one.
+      - name: Check the tag matches the version, use the base version for install
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p 'require("./packages/runtime/package.json").version')
+          [ "runtime-$version" = "$TAG" ] || { echo "tag $TAG does not match version $version"; exit 1; }
+          node -e 'const f="packages/runtime/package.json",fs=require("fs"),p=JSON.parse(fs.readFileSync(f));p.version=p.version.replace(/-create\..*$/,"");fs.writeFileSync(f,JSON.stringify(p,null,"\t")+"\n")'
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -40,6 +50,7 @@ jobs:
         id: pack
         working-directory: packages/runtime
         run: |
+          git checkout -- package.json
           node ../../.github/create/prepare-pack.mjs package.json
           if grep -q 'workspace:' package.json; then echo "workspace: refs remain"; exit 1; fi
           file=$(npm pack --silent | tail -1)
