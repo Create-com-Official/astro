@@ -1,3 +1,8 @@
+> **Create.com fork.** Branch `create/runtime-0.1.2` is `@astrojs/runtime@0.1.2` plus
+> [withastro/astro#18859](https://github.com/withastro/astro/pull/18859) (renderToString() without a Response round trip).
+> Pushing a `runtime-*-create.*` tag builds the package and attaches the tarball to a GitHub Release
+> (`.github/workflows/create-runtime-release.yml`). We drop this fork when upstream releases #18859.
+
 ![Build the web you want](.github/assets/banner.jpg 'Build the web you want')
 
 <p align="center">

@@ -1,0 +1,64 @@
+# Create.com fork: builds @astrojs/runtime and attaches the npm tarball to a GitHub Release.
+name: Create runtime release
+
+on:
+  push:
+    tags:
+      - "runtime-*-create.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @astrojs/runtime and its workspace deps
+        run: pnpm turbo run build --filter=@astrojs/runtime...
+
+      - name: Test @astrojs/runtime
+        run: pnpm --filter @astrojs/runtime run test
+
+      - name: Pack
+        id: pack
+        working-directory: packages/runtime
+        run: |
+          node ../../.github/create/prepare-pack.mjs package.json
+          if grep -q 'workspace:' package.json; then echo "workspace: refs remain"; exit 1; fi
+          file=$(npm pack --silent | tail -1)
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          mkdir -p /tmp/check && tar -xzf "$file" -C /tmp/check
+          if grep -q 'workspace:' /tmp/check/package/package.json; then echo "tarball has workspace: refs"; exit 1; fi
+          # Every runtime dependency must resolve to a published npm version.
+          node -e 'const p=require("/tmp/check/package/package.json");for(const f of ["dependencies","peerDependencies","optionalDependencies"])for(const [n,r] of Object.entries(p[f]??{}))console.log(n+"@"+r)' | while read -r spec; do
+            v=$(npm view "$spec" version --json | tail -1)
+            [ -n "$v" ] || { echo "unresolved: $spec"; exit 1; }
+            echo "ok: $spec -> $v"
+          done
+          cat /tmp/check/package/package.json
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          FILE: packages/runtime/${{ steps.pack.outputs.file }}
+        run: |
+          gh release create "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --notes "@astrojs/runtime 0.1.2 plus withastro/astro#18859 (Create.com fork). Drop when upstream releases #18859."
