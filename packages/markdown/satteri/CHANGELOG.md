@@ -1,5 +1,11 @@
 # @astrojs/markdown-satteri
 
+## 0.4.11
+
+### Patch Changes
+
+- [#18805](https://github.com/withastro/astro/pull/18805) [`48cd88a`](https://github.com/withastro/astro/commit/48cd88a363460f6c9f77cc9929a23ddd9364ece5) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes text after a colon (e.g. `12:30`, `16:9`, `key:value`) disappearing when `features.directive` is enabled. Text directives that no plugin handles are now kept as plain text
+
 ## 0.4.10
 
 ### Patch Changes

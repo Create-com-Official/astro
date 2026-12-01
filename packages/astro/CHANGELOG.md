@@ -1,5 +1,25 @@
 # astro
 
+## 7.4.15
+
+### Patch Changes
+
+- [#18861](https://github.com/withastro/astro/pull/18861) [`c964572`](https://github.com/withastro/astro/commit/c964572138c5892772c14b55070f45a67511a197) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes custom `500.astro` pages being streamed when rendered for a thrown error, even when the app was created with streaming disabled (for example via `@astrojs/node`'s `experimentalDisableStreaming` option)
+
+- [#18825](https://github.com/withastro/astro/pull/18825) [`ba9eebc`](https://github.com/withastro/astro/commit/ba9eebc2ffc4cdf83a9005e620a1627ca5f428bf) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes a build where an image imported and used through its `src` was deleted from the output because another file with identical content was only used with `<Image />` or `getImage()`
+
+- [#18772](https://github.com/withastro/astro/pull/18772) [`e30104c`](https://github.com/withastro/astro/commit/e30104c72cf3d72b554c587f3417b4eeb2d2571b) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes `<ClientRouter />` writing to the browser history on every scroll. A script-driven scroll that called `scrollTo()` once per frame could exceed Safari's limit on history writes, after which internal links stopped working for 10 seconds. Scroll positions are now recorded only when leaving a page, and still restored on back/forward navigation and reload
+
+- [#18910](https://github.com/withastro/astro/pull/18910) [`eb7aafa`](https://github.com/withastro/astro/commit/eb7aafa76108f4b2091a5cb4c25ca78f88b5ddb3) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes the `file()` loader silently producing an empty collection when its data file cannot be parsed. `astro build` now fails with the parser's error message, and in `astro dev` a broken edit logs the error and keeps the previously loaded entries.
+
+- [#18769](https://github.com/withastro/astro/pull/18769) [`f245b3d`](https://github.com/withastro/astro/commit/f245b3d0c7ab85f3b4993496dff62b095afcb3c1) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes island CSS that was missing or loaded twice when one island imports a component statically and another loads it with `import()`
+  
+  Styles of modules that an island loads with `import()` are now added to the page HTML, like the styles of modules that `client:only` components and scripts import, instead of being loaded only when the import runs.
+
+- [#18897](https://github.com/withastro/astro/pull/18897) [`7da518d`](https://github.com/withastro/astro/commit/7da518dbe7ed8b03a2e4e89380bbb8aedba995f4) Thanks [@astro-factory](https://github.com/apps/astro-factory)! - Fixes the `/_image` endpoint returning a bare 500 when a remote source image can't be fetched. The failure is now logged with the source URL and the upstream status or error, and the endpoint responds with `404` when the source is not found and `502` when it can't be retrieved.
+- Updated dependencies [[`48cd88a`](https://github.com/withastro/astro/commit/48cd88a363460f6c9f77cc9929a23ddd9364ece5)]:
+  - @astrojs/markdown-satteri@0.4.11
+
 ## 7.4.14
 
 ### Patch Changes
